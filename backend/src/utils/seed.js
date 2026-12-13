@@ -212,6 +212,11 @@ const seedProducts = [
 
 const seedDB = async () => {
   try {
+    // Never seed well-known default credentials into a production database.
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    if (process.env.NODE_ENV === 'production' && !adminPassword) {
+      throw new Error('ADMIN_PASSWORD env var is required to seed in production (refusing default credentials)');
+    }
     console.log('Connecting to MongoDB...');
     await mongoose.connect(mongoUri);
     console.log('Connected to MongoDB successfully.');
@@ -228,11 +233,11 @@ const seedDB = async () => {
     const insertedProducts = await Product.insertMany(seedProducts);
     console.log(`Seeded ${insertedProducts.length} products successfully!`);
 
-    // 3. SEED ADMIN USER
+    // 3. SEED ADMIN USER (password from env in production; dev-only default otherwise)
     const adminUser = await User.create({
       name: 'Admin',
       email: 'admin@sharabia.com',
-      password: '123456',
+      password: adminPassword || '123456',
       role: 'admin'
     });
     console.log(`Seeded Admin User: ${adminUser.email}`);

@@ -108,6 +108,13 @@ const orderSchema = new mongoose.Schema({
     type: String,
     default: 'direct'
   },
+  // SHA-256 hash of the per-order access token returned once at creation.
+  // Lets the order owner (e.g. a guest) fetch GET /orders/:id without PII
+  // being public. Never returned by default queries.
+  orderAccessTokenHash: {
+    type: String,
+    select: false
+  },
   createdAt: {
     type: Date,
     default: Date.now

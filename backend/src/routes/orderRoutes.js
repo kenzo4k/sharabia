@@ -13,8 +13,8 @@ router.get('/my', protect, getMyOrders);
 // GET /api/orders - Get all orders (Admin Only)
 router.get('/', protect, adminOnly, getAllOrders);
 
-// GET /api/orders/:id - Get order by ID
-router.get('/:id', getOrderById);
+// GET /api/orders/:id - Get order by ID (owner / admin / X-Order-Token holder)
+router.get('/:id', optionalProtect, getOrderById);
 
 // PUT /api/orders/:id/status - Update order status (Admin Only)
 router.put('/:id/status', protect, adminOnly, updateOrderStatus);

@@ -37,23 +37,13 @@ The application is structured as a decoupled monorepo:
 
 ---
 
-## 🔐 Seeded Test Accounts
+## 🔐 Seeded Test Accounts (development only)
 
-The database seed script generates the following test accounts:
-
-### 👑 Administrator Account
-*   **Email**: `admin@sharabia.com`
-*   **Password**: `123456`
-
-### 👥 Customer Accounts
-All customer accounts share the password `123456`.
-
-| Name | Email | Phone | Default Address |
-| :--- | :--- | :--- | :--- |
-| **أحمد محمد** | `ahmed@gmail.com` | `01090600301` | القاهرة، مصر الجديدة |
-| **سارة علي** | `sara@gmail.com` | `01123456789` | الجيزة، الدقي |
-| **محمود حسين** | `mahmoud@gmail.com` | `01222233344` | الإسكندرية، سموحة |
-| **ياسمين مصطفى** | `yasmin@gmail.com` | `01511223344` | القليوبية، بنها |
+The seed script creates a local admin (`admin@sharabia.com`) — in production it
+refuses to run without an `ADMIN_PASSWORD` environment variable and never uses
+default credentials. Customer seed accounts are dev-only test fixtures; never
+seed them into a production database. Set strong, unique passwords for any
+real environment.
 
 ---
 

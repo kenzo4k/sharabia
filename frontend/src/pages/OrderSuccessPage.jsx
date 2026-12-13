@@ -24,7 +24,11 @@ export default function OrderSuccessPage() {
         return
       }
       try {
-        const data = await api.get(`/orders/${orderId}`)
+        const orderToken = sessionStorage.getItem(`order_access_${orderId}`)
+        const data = await api.get(
+          `/orders/${orderId}`,
+          orderToken ? { headers: { 'X-Order-Token': orderToken } } : undefined
+        )
         setOrder(data.order)
       } catch (err) {
         console.error("Error fetching order details:", err)

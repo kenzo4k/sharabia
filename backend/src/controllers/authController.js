@@ -1,9 +1,10 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { getJwtSecret } from '../config/env.js';
 
 // Helper to generate JWT token
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'sharabiastore_secret_key_987654321', {
+  return jwt.sign({ id }, getJwtSecret(), {
     expiresIn: '7d'
   });
 };

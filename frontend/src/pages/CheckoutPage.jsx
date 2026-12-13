@@ -87,6 +87,11 @@ function CheckoutForm() {
 
       const orderResponse = await api.post("/orders", orderPayload)
       const orderId = orderResponse.order._id
+      // Per-order access token (returned once): lets the success page fetch
+      // this order without exposing order details publicly.
+      if (orderResponse.orderAccessToken) {
+        sessionStorage.setItem(`order_access_${orderId}`, orderResponse.orderAccessToken)
+      }
 
       // Track purchase event
       if (window.trackAnalyticsEvent) {

@@ -1,7 +1,18 @@
 import { z } from 'zod';
+import crypto from 'node:crypto';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import generateOrderNumber from '../utils/generateOrderNumber.js';
+
+const hashOrderToken = (token) =>
+  crypto.createHash('sha256').update(token).digest('hex');
+
+const tokenMatches = (token, storedHash) => {
+  if (!token || !storedHash) return false;
+  const candidate = Buffer.from(hashOrderToken(token));
+  const stored = Buffer.from(storedHash);
+  return candidate.length === stored.length && crypto.timingSafeEqual(candidate, stored);
+};
 
 // Order Validation Schema
 export const orderCreateSchema = z.object({
@@ -72,6 +83,9 @@ export const createOrder = async (req, res, next) => {
     // 4. Generate unique order number
     const orderNumber = generateOrderNumber();
 
+    // Per-order access token: plaintext returned once below, hash stored.
+    const orderAccessToken = crypto.randomBytes(32).toString('hex');
+
     // 5. Save order in pending state
     const order = new Order({
       orderNumber,
@@ -85,7 +99,8 @@ export const createOrder = async (req, res, next) => {
       total,
       paymentStatus: 'pending',
       orderStatus: 'processing',
-      utmSource: utmSource || 'direct'
+      utmSource: utmSource || 'direct',
+      orderAccessTokenHash: hashOrderToken(orderAccessToken)
     });
 
     const savedOrder = await order.save();
@@ -102,9 +117,14 @@ export const createOrder = async (req, res, next) => {
       console.error('Error decrementing stock on order save:', stockErr);
     }
 
+    const safeOrder = savedOrder.toObject();
+    delete safeOrder.orderAccessTokenHash;
+
     res.status(201).json({
       success: true,
-      order: savedOrder
+      order: safeOrder,
+      // Returned once so the client can fetch this order (guest success page).
+      orderAccessToken
     });
   } catch (err) {
     next(err);
@@ -114,20 +134,35 @@ export const createOrder = async (req, res, next) => {
 /**
  * @desc    Get order details by ID
  * @route   GET /api/orders/:id
- * @access  Public
+ * @access  Owner, admin, or holder of the per-order access token
+ *          (X-Order-Token header, returned once at order creation).
+ *          Anonymous callers get 404 — order PII is never public.
  */
 export const getOrderById = async (req, res, next) => {
   try {
-    const order = await Order.findById(req.params.id);
+    const order = await Order.findById(req.params.id).select('+orderAccessTokenHash');
 
     if (!order) {
       res.status(404);
       throw new Error('Order not found');
     }
 
+    const isAdmin = req.user && req.user.role === 'admin';
+    const isOwner =
+      req.user && order.userId && order.userId.toString() === req.user._id.toString();
+    const hasValidToken = tokenMatches(req.get('x-order-token'), order.orderAccessTokenHash);
+
+    if (!isAdmin && !isOwner && !hasValidToken) {
+      res.status(404);
+      throw new Error('Order not found');
+    }
+
+    const safeOrder = order.toObject();
+    delete safeOrder.orderAccessTokenHash;
+
     res.status(200).json({
       success: true,
-      order
+      order: safeOrder
     });
   } catch (err) {
     next(err);

@@ -15,9 +15,13 @@ import analyticsRoutes from './routes/analyticsRoutes.js';
 // Middleware & Helper Imports
 import errorHandler from './middleware/errorHandler.js';
 import { connectDB } from './utils/db.js';
+import { validateEnv } from './config/env.js';
 
 // Load Environment Variables
 dotenv.config();
+
+// Fail closed: refuse to start without required secrets (e.g. JWT_SECRET)
+validateEnv();
 
 const app = express();
 const PORT = process.env.PORT || 5000;

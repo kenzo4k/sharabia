@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { getJwtSecret } from '../config/env.js';
 
 export const protect = async (req, res, next) => {
   let token;
@@ -13,10 +14,7 @@ export const protect = async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
 
       // Decode/verify token
-      const decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET || 'sharabiastore_secret_key_987654321'
-      );
+      const decoded = jwt.verify(token, getJwtSecret());
 
       // Fetch user from DB and attach to req
       req.user = await User.findById(decoded.id);
@@ -50,10 +48,7 @@ export const optionalProtect = async (req, res, next) => {
     try {
       token = req.headers.authorization.split(' ')[1];
 
-      const decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET || 'sharabiastore_secret_key_987654321'
-      );
+      const decoded = jwt.verify(token, getJwtSecret());
 
       req.user = await User.findById(decoded.id);
     } catch (error) {
