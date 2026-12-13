@@ -15,11 +15,6 @@
   ],
   "routes": [
     {
-      "src": "/api/payments/webhook",
-      "dest": "backend/src/server.js",
-      "methods": ["POST"]
-    },
-    {
       "src": "/api/(.*)",
       "dest": "backend/src/server.js"
     },

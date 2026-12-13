@@ -42,26 +42,31 @@ export const createOrder = async (req, res, next) => {
     const validatedData = orderCreateSchema.parse(req.body);
     const { customer, items, shippingMethod, utmSource } = validatedData;
 
-    // 2. Fetch products and calculate totals server-side (prevent pricing fraud)
+    // 2. Fetch each unique product once and calculate totals server-side
+    //    (prevent pricing fraud). Quantities are aggregated per product so
+    //    duplicate line items reserve stock correctly.
     let subtotal = 0;
     const orderItems = [];
+    const productsById = new Map();
+    const quantityByProduct = new Map();
 
     for (const item of items) {
-      const product = await Product.findById(item.productId);
-      if (!product) {
-        res.status(404);
-        throw new Error(`Product not found with ID: ${item.productId}`);
+      if (!productsById.has(item.productId)) {
+        const product = await Product.findById(item.productId);
+        if (!product) {
+          res.status(404);
+          throw new Error(`Product not found with ID: ${item.productId}`);
+        }
+        productsById.set(item.productId, product);
+        quantityByProduct.set(item.productId, 0);
       }
+      quantityByProduct.set(item.productId, quantityByProduct.get(item.productId) + item.quantity);
+    }
 
-      // Basic stock validation
-      if (product.stock < item.quantity) {
-        res.status(400);
-        throw new Error(`Insufficient stock for product: ${product.name}. Available: ${product.stock}`);
-      }
-
+    for (const item of items) {
+      const product = productsById.get(item.productId);
       const itemPrice = product.price;
-      const itemSubtotal = itemPrice * item.quantity;
-      subtotal += itemSubtotal;
+      subtotal += itemPrice * item.quantity;
 
       orderItems.push({
         productId: product._id,
@@ -86,35 +91,55 @@ export const createOrder = async (req, res, next) => {
     // Per-order access token: plaintext returned once below, hash stored.
     const orderAccessToken = crypto.randomBytes(32).toString('hex');
 
-    // 5. Save order in pending state
-    const order = new Order({
-      orderNumber,
-      userId: req.user ? req.user._id : undefined,
-      customer,
-      items: orderItems,
-      shippingMethod,
-      shippingCost,
-      subtotal,
-      tax,
-      total,
-      paymentStatus: 'pending',
-      orderStatus: 'processing',
-      utmSource: utmSource || 'direct',
-      orderAccessTokenHash: hashOrderToken(orderAccessToken)
-    });
-
-    const savedOrder = await order.save();
-
-    // Deduct stock levels immediately for the items in the order
+    // 5. Reserve stock atomically, then save the order as pending_approval.
+    //    The conditional $inc can never drive stock negative; if any item
+    //    cannot be reserved (or the save fails), already-reserved items are
+    //    released (compensating increments) so stock is conserved.
+    const reserved = [];
+    let savedOrder;
     try {
-      for (const item of orderItems) {
-        await Product.findByIdAndUpdate(item.productId, {
-          $inc: { stock: -item.quantity }
-        });
-        console.log(`Deducted stock for product ${item.productId} by ${item.quantity}`);
+      for (const [productId, quantity] of quantityByProduct) {
+        const updated = await Product.findOneAndUpdate(
+          { _id: productId, stock: { $gte: quantity } },
+          { $inc: { stock: -quantity } },
+          { new: true }
+        );
+        if (!updated) {
+          const current = await Product.findById(productId).select('name stock');
+          res.status(409);
+          throw new Error(
+            `Insufficient stock for product: ${current?.name || productId}. Available: ${current?.stock ?? 0}`
+          );
+        }
+        reserved.push({ productId, quantity });
       }
-    } catch (stockErr) {
-      console.error('Error decrementing stock on order save:', stockErr);
+
+      const order = new Order({
+        orderNumber,
+        userId: req.user ? req.user._id : undefined,
+        customer,
+        items: orderItems,
+        shippingMethod,
+        shippingCost,
+        subtotal,
+        tax,
+        total,
+        paymentStatus: 'pending',
+        orderStatus: 'pending_approval',
+        utmSource: utmSource || 'direct',
+        orderAccessTokenHash: hashOrderToken(orderAccessToken)
+      });
+
+      savedOrder = await order.save();
+    } catch (reserveErr) {
+      for (const { productId, quantity } of reserved) {
+        try {
+          await Product.findByIdAndUpdate(productId, { $inc: { stock: quantity } });
+        } catch (releaseErr) {
+          console.error(`Failed to release reserved stock for ${productId}:`, releaseErr.message);
+        }
+      }
+      throw reserveErr;
     }
 
     const safeOrder = savedOrder.toObject();
@@ -210,11 +235,20 @@ export const getAllOrders = async (req, res, next) => {
  * @route   PUT /api/orders/:id/status
  * @access  Private (Admin Only)
  */
+const ALLOWED_TRANSITIONS = {
+  pending_approval: ['processing', 'failed'],
+  processing: ['shipped', 'succeeded', 'failed'],
+  shipped: ['delivered', 'succeeded'],
+  delivered: [],
+  succeeded: [],
+  failed: []
+};
+
 export const updateOrderStatus = async (req, res, next) => {
   try {
     const { orderStatus } = req.body;
 
-    const validStatuses = ['pending_approval', 'processing', 'shipped', 'delivered', 'succeeded', 'failed'];
+    const validStatuses = Object.keys(ALLOWED_TRANSITIONS);
     if (!orderStatus || !validStatuses.includes(orderStatus)) {
       res.status(400);
       throw new Error(`Invalid order status. Must be one of: ${validStatuses.join(', ')}`);
@@ -227,6 +261,22 @@ export const updateOrderStatus = async (req, res, next) => {
       throw new Error('Order not found');
     }
 
+    // Idempotent no-op: re-submitting the current status (e.g. admin
+    // double-click) succeeds without side-effects such as double restock.
+    if (order.orderStatus === orderStatus) {
+      return res.status(200).json({
+        success: true,
+        message: 'Order status unchanged',
+        order
+      });
+    }
+
+    const allowed = ALLOWED_TRANSITIONS[order.orderStatus] || [];
+    if (!allowed.includes(orderStatus)) {
+      res.status(400);
+      throw new Error(`Cannot transition order from '${order.orderStatus}' to '${orderStatus}'`);
+    }
+
     const updates = { orderStatus };
     if (orderStatus === 'succeeded' || orderStatus === 'delivered') {
       updates.paymentStatus = 'paid';
@@ -234,11 +284,38 @@ export const updateOrderStatus = async (req, res, next) => {
       updates.paymentStatus = 'failed';
     }
 
-    const updatedOrder = await Order.findByIdAndUpdate(
-      req.params.id,
+    // Conditional on the status we read: only one concurrent transition
+    // wins, so side-effects (restock) below fire exactly once.
+    const updatedOrder = await Order.findOneAndUpdate(
+      { _id: order._id, orderStatus: order.orderStatus },
       updates,
       { new: true }
     );
+
+    if (!updatedOrder) {
+      const current = await Order.findById(order._id);
+      if (current && current.orderStatus === orderStatus) {
+        return res.status(200).json({
+          success: true,
+          message: 'Order status unchanged',
+          order: current
+        });
+      }
+      res.status(409);
+      throw new Error('Order status was changed concurrently; please refresh and retry');
+    }
+
+    // Release the stock reserved at creation — exactly once, only on the
+    // winning transition into 'failed'.
+    if (orderStatus === 'failed') {
+      for (const item of updatedOrder.items) {
+        try {
+          await Product.findByIdAndUpdate(item.productId, { $inc: { stock: item.quantity } });
+        } catch (restockErr) {
+          console.error(`Failed to restock product ${item.productId} for failed order ${updatedOrder.orderNumber}:`, restockErr.message);
+        }
+      }
+    }
 
     res.status(200).json({
       success: true,

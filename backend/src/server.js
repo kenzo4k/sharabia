@@ -8,7 +8,6 @@ import rateLimit from 'express-rate-limit';
 // Route Imports
 import productRoutes from './routes/productRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
-import paymentRoutes from './routes/paymentRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 
@@ -70,16 +69,8 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
-// 4. Conditional Body Parser
-// Stripe Webhook requires raw body parsing for signature validation.
-// All other routes require JSON parsing.
-app.use((req, res, next) => {
-  if (req.originalUrl === '/api/payments/webhook') {
-    express.raw({ type: 'application/json' })(req, res, next);
-  } else {
-    express.json({ limit: '10mb' })(req, res, next);
-  }
-});
+// 4. Body Parser
+app.use(express.json({ limit: '10mb' }));
 
 // 5. Data Sanitization against NoSQL injection
 app.use(mongoSanitize());
@@ -97,7 +88,6 @@ app.use(async (req, res, next) => {
 // 6. Routes
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
-app.use('/api/payments', paymentRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/analytics', analyticsRoutes);
 

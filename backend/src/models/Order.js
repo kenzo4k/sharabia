@@ -96,9 +96,6 @@ const orderSchema = new mongoose.Schema({
     enum: ['pending', 'paid', 'failed'],
     default: 'pending'
   },
-  paymentIntentId: {
-    type: String
-  },
   orderStatus: {
     type: String,
     enum: ['pending_approval', 'processing', 'shipped', 'delivered', 'succeeded', 'failed'],

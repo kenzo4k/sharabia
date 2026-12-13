@@ -53,6 +53,16 @@ export default function AdminOrders() {
     }
   };
 
+  // Mirrors the backend transition machine (orderController ALLOWED_TRANSITIONS)
+  const ALLOWED_TRANSITIONS = {
+    pending_approval: ['processing', 'failed'],
+    processing: ['shipped', 'succeeded', 'failed'],
+    shipped: ['delivered', 'succeeded'],
+    delivered: [],
+    succeeded: [],
+    failed: []
+  };
+
   const getStatusBadge = (status) => {
     switch (status) {
       case 'pending_approval':
@@ -136,12 +146,12 @@ export default function AdminOrders() {
                               onChange={(e) => handleStatusChange(order._id, e.target.value)}
                               className="px-2 py-1.5 border border-slate-200 rounded text-xs text-right bg-transparent focus:outline-none focus:border-orange-500 cursor-pointer"
                             >
-                              <option value="pending_approval">بانتظار الموافقة</option>
-                              <option value="processing">جاري التجهيز</option>
-                              <option value="shipped">تم الشحن</option>
-                              <option value="delivered">تم التوصيل</option>
-                              <option value="succeeded">مكتمل ناجح</option>
-                              <option value="failed">فاشل / ملغي</option>
+                              <option value="pending_approval" disabled={order.orderStatus !== 'pending_approval' && !(ALLOWED_TRANSITIONS[order.orderStatus] || []).includes('pending_approval')}>بانتظار الموافقة</option>
+                              <option value="processing" disabled={order.orderStatus !== 'processing' && !(ALLOWED_TRANSITIONS[order.orderStatus] || []).includes('processing')}>جاري التجهيز</option>
+                              <option value="shipped" disabled={order.orderStatus !== 'shipped' && !(ALLOWED_TRANSITIONS[order.orderStatus] || []).includes('shipped')}>تم الشحن</option>
+                              <option value="delivered" disabled={order.orderStatus !== 'delivered' && !(ALLOWED_TRANSITIONS[order.orderStatus] || []).includes('delivered')}>تم التوصيل</option>
+                              <option value="succeeded" disabled={order.orderStatus !== 'succeeded' && !(ALLOWED_TRANSITIONS[order.orderStatus] || []).includes('succeeded')}>مكتمل ناجح</option>
+                              <option value="failed" disabled={order.orderStatus !== 'failed' && !(ALLOWED_TRANSITIONS[order.orderStatus] || []).includes('failed')}>فاشل / ملغي</option>
                             </select>
                           </td>
                         </tr>
@@ -280,7 +290,7 @@ export default function AdminOrders() {
 
                                     {order.orderStatus !== 'pending_approval' && (
                                       <div className="flex gap-2">
-                                        {order.orderStatus !== 'succeeded' && (
+                                        {(ALLOWED_TRANSITIONS[order.orderStatus] || []).includes('succeeded') && (
                                           <Button
                                             onClick={() => handleStatusChange(order._id, 'succeeded')}
                                             className="flex-1 text-xs font-bold h-9 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
@@ -288,7 +298,7 @@ export default function AdminOrders() {
                                             <span>مكتمل ناجح</span>
                                           </Button>
                                         )}
-                                        {order.orderStatus !== 'failed' && (
+                                        {(ALLOWED_TRANSITIONS[order.orderStatus] || []).includes('failed') && (
                                           <Button
                                             onClick={() => handleStatusChange(order._id, 'failed')}
                                             className="flex-1 text-xs font-bold h-9 bg-red-650 hover:bg-red-750 text-white cursor-pointer"
