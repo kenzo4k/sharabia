@@ -8,6 +8,16 @@ import ErrorBoundary from '@/components/shared/ErrorBoundary'
 import './index.css'
 import App from './App.jsx'
 
+// Register the service worker (production only) so the installed PWA
+// launches instantly and works offline with the cached app shell.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('Service worker registration failed:', err.message)
+    })
+  })
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ErrorBoundary>

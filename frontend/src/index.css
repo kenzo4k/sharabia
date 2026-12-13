@@ -36,6 +36,30 @@
     font-family: 'Cairo', 'Inter', sans-serif;
     min-height: 100vh;
     direction: rtl;
+    /* App-like feel: respect notches/status bars, kill pull-to-refresh
+       whitespace and the double-tap zoom delay. */
+    padding-top: env(safe-area-inset-top, 0px);
+    overscroll-behavior-y: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Bottom padding equal to the gesture-bar / home-indicator inset,
+     used by the fixed mobile bottom navigation. */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Prevent iOS Safari auto-zooming on field focus (needs >=16px). */
+  @media (max-width: 767px) {
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+
+    /* Keep toasts above the fixed mobile bottom navigation. */
+    [data-sonner-toaster] {
+      bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    }
   }
 
   /* Custom scrollbar for webkit */

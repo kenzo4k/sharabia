@@ -4,6 +4,7 @@ import { Routes, Route, Outlet } from "react-router-dom"
 // Layouts
 import Navbar from "@/components/layout/Navbar"
 import Footer from "@/components/layout/Footer"
+import MobileBottomNav from "@/components/layout/MobileBottomNav"
 import AdminLayout from "@/components/layout/AdminLayout"
 import CategorySidebar from "@/components/layout/CategorySidebar"
 import { Layers } from "lucide-react"
@@ -56,7 +57,7 @@ function StorefrontLayout() {
       {/* FLOATING ACTION TAB FOR CATEGORIES */}
       <button
         onClick={() => setSidebarOpen(true)}
-        className="fixed right-0 top-1/2 -translate-y-1/2 z-40 bg-slate-900 hover:bg-orange-500 text-white font-bold py-3.5 px-2 rounded-l-xl shadow-2xl border-y border-l border-slate-750 hover:border-orange-500 transition-all duration-300 flex flex-col items-center gap-2 cursor-pointer group"
+        className="fixed right-0 top-1/2 -translate-y-1/2 z-40 bg-slate-900 hover:bg-orange-500 text-white font-bold py-3.5 px-2 rounded-l-xl shadow-2xl border-y border-l border-slate-750 hover:border-orange-500 transition-all duration-300 hidden md:flex flex-col items-center gap-2 cursor-pointer group"
         title="تصفح الأقسام"
         aria-label="Open categories sidebar"
       >
@@ -66,6 +67,12 @@ function StorefrontLayout() {
 
       {/* GLOBAL FOOTER */}
       <Footer />
+
+      {/* Spacer so page content isn't hidden behind the mobile bottom nav */}
+      <div className="h-16 md:hidden" aria-hidden="true" />
+
+      {/* MOBILE APP-STYLE BOTTOM NAVIGATION */}
+      <MobileBottomNav />
     </div>
   )
 }
